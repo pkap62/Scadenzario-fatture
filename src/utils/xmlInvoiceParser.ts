@@ -13,6 +13,8 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { OWN_ORGANIZATION_NAME, isOwnOrganization } from '../config';
+import { formatLocalItalianDate } from './dates';
 
 export const MODALITA_PAGAMENTO_MAP: Record<string, string> = {
   MP01: 'Contanti',
@@ -287,7 +289,7 @@ export function parseFatturaPaXml(
     recipient = [nome, cognome].filter(Boolean).join(' ');
   }
   if (!recipient) {
-    recipient = 'Parrocchia Sacro Cuore al Romito';
+    recipient = OWN_ORGANIZATION_NAME;
   }
 
   const invoicesResult: ExtractedInvoiceData[] = [];
@@ -354,7 +356,7 @@ export function parseFatturaPaXml(
 
     // Fallback due date if missing in XML
     if (!dueDate) {
-      dueDate = invoiceDate || formatIsoToItalianDate(new Date().toISOString());
+      dueDate = invoiceDate || formatLocalItalianDate();
     }
 
     // 5. Total Amount
@@ -394,8 +396,9 @@ export function parseFatturaPaXml(
 
     // Credit Note / Direction detection
     let isIncoming = isNotaDiCredito || rawAmount < 0;
-    // Parrocchia check: if Parrocchia is the supplier (Cedente), it's incoming money
-    if (supplier.toLowerCase().includes('sacro cuore') || supplier.toLowerCase().includes('parrocchia')) {
+    // Fattura emessa dall'organizzazione stessa (è il CedentePrestatore): è un'entrata.
+    // Prima bastava che il fornitore contenesse "parrocchia" o "sacro cuore".
+    if (isOwnOrganization(supplier)) {
       isIncoming = true;
     }
 
@@ -618,7 +621,7 @@ export function parseFatturaPaWithRegexFallback(
   if (!supplier) supplier = 'Fornitore';
 
   // Recipient
-  let recipient = getTagContent('Denominazione', cessionarioSec) || 'Parrocchia Sacro Cuore al Romito';
+  let recipient = getTagContent('Denominazione', cessionarioSec) || OWN_ORGANIZATION_NAME;
 
   // Number
   const invoiceNumber = getTagContent('Numero', docSec) || fileName.replace(/\.[^/.]+$/, '');
@@ -634,7 +637,7 @@ export function parseFatturaPaWithRegexFallback(
     dueDate = formatIsoToItalianDate(rawDueDate);
     hasGenuineDueDate = true;
   } else {
-    dueDate = invoiceDate || formatIsoToItalianDate(new Date().toISOString());
+    dueDate = invoiceDate || formatLocalItalianDate();
   }
 
   // Amounts
@@ -648,7 +651,7 @@ export function parseFatturaPaWithRegexFallback(
 
   // TipoDocumento
   const tipoDoc = getTagContent('TipoDocumento', docSec).toUpperCase();
-  const isIncoming = tipoDoc === 'TD04' || amount < 0;
+  const isIncoming = tipoDoc === 'TD04' || amount < 0 || isOwnOrganization(supplier);
   amount = Math.abs(amount);
 
   // POD / PDR

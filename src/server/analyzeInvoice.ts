@@ -10,7 +10,9 @@ import { PDFParse } from 'pdf-parse';
 import {
   parseFatturaPaXml,
   extractXmlFromP7mBuffer,
+  parseXmlAmount,
 } from '../utils/xmlInvoiceParser';
+import { formatLocalItalianDate } from '../utils/dates';
 import {
   detectInstallmentsFromText,
   hasInstallmentIndicators,
@@ -41,7 +43,9 @@ function getAiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   if (!aiClient) {
-    aiClient = new GoogleGenAI();
+    // La chiave viene passata esplicitamente (prima si contava sul fatto che la
+    // libreria la leggesse da sola dall'ambiente).
+    aiClient = new GoogleGenAI({ apiKey });
   }
   return aiClient;
 }
@@ -98,14 +102,14 @@ function extractFromTextOrXml(text: string, fileName: string) {
 
   const dateMatchXml = text.match(/<([a-zA-Z0-9_-]+:)?Data(?:\s+[^>]*)?>(\d{4})-(\d{2})-(\d{2})<\/\1?Data>/i);
   if (dateMatchXml) {
-    invoiceDate = `${dateMatchXml[3]}/${dateMatchXml[2]}/${dateMatchXml[1]}`;
+    invoiceDate = `${dateMatchXml[4]}/${dateMatchXml[3]}/${dateMatchXml[2]}`; // gruppi: 1=prefisso, 2=anno, 3=mese, 4=giorno
   }
 
   const dueMatchXml =
     text.match(/<([a-zA-Z0-9_-]+:)?DataScadenzaPagamento(?:\s+[^>]*)?>(\d{4})-(\d{2})-(\d{2})<\/\1?DataScadenzaPagamento>/i) ||
     text.match(/<([a-zA-Z0-9_-]+:)?DataScadenza(?:\s+[^>]*)?>(\d{4})-(\d{2})-(\d{2})<\/\1?DataScadenza>/i);
   if (dueMatchXml) {
-    dueDate = `${dueMatchXml[3]}/${dueMatchXml[2]}/${dueMatchXml[1]}`;
+    dueDate = `${dueMatchXml[4]}/${dueMatchXml[3]}/${dueMatchXml[2]}`; // gruppi: 1=prefisso, 2=anno, 3=mese, 4=giorno
     hasGenuineDueDate = true;
   }
 
@@ -113,7 +117,7 @@ function extractFromTextOrXml(text: string, fileName: string) {
     text.match(/<([a-zA-Z0-9_-]+:)?ImportoTotaleDocumento(?:\s+[^>]*)?>([-+]?[\d.,]+)<\/\1?ImportoTotaleDocumento>/i) ||
     text.match(/<([a-zA-Z0-9_-]+:)?ImportoPagamento(?:\s+[^>]*)?>([-+]?[\d.,]+)<\/\1?ImportoPagamento>/i);
   if (amountMatchXml) {
-    amount = Math.abs(parseFloat(amountMatchXml[2].replace(',', '.')));
+    amount = Math.abs(parseXmlAmount(amountMatchXml[2])); // gestisce anche "1.234,56"
   }
 
   const supplierMatchXml =
@@ -143,7 +147,8 @@ function extractFromTextOrXml(text: string, fileName: string) {
     else if (/fastweb/i.test(text)) supplier = 'Fastweb';
     else {
       // Try company match from first lines
-      const compMatch = text.match(/\b([A-Z0-9\s.,&-]{3,35})\s+(?:S\.p\.A\.|SpA|S\.r\.l\.|Srl)\b/i);
+      // Nota: dopo "S.p.A." / "S.r.l." non c'è un confine di parola (\b) perché finiscono con un punto
+      const compMatch = text.match(/(?:^|\n)[ \t]*([A-Z0-9][A-Z0-9 \t.,&'-]{2,34}?)[ \t]+(?:S\.p\.A\.|SpA|S\.r\.l\.|Srl)(?![A-Za-z])/i);
       if (compMatch) supplier = compMatch[1].trim();
     }
   }
@@ -309,8 +314,7 @@ function extractFromTextOrXml(text: string, fileName: string) {
     if (invoiceDate) {
       dueDate = invoiceDate;
     } else {
-      const today = new Date();
-      dueDate = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+      dueDate = formatLocalItalianDate();
     }
   }
 
@@ -369,7 +373,7 @@ export async function analyzeInvoice(body: AnalyzeInvoiceRequest): Promise<Analy
           extractedText = xmlFromP7m;
         }
       } catch (p7mErr) {
-        // continue
+        console.warn(`[analisi] Impossibile estrarre l'XML dal file firmato ${fileName}:`, p7mErr);
       }
     }
 
@@ -378,7 +382,9 @@ export async function analyzeInvoice(body: AnalyzeInvoiceRequest): Promise<Analy
       try {
         const rawBuffer = Buffer.from(base64Data, 'base64');
         extractedText = rawBuffer.toString('utf-8');
-      } catch (e) {}
+      } catch (e) {
+        console.warn(`[analisi] Impossibile decodificare l'XML ${fileName}:`, e);
+      }
     }
 
     // Step 1b: Dedicated High-Precision XML / FatturaPA extraction
@@ -418,7 +424,7 @@ export async function analyzeInvoice(body: AnalyzeInvoiceRequest): Promise<Analy
         extractedText = pdfTextResult?.text || '';
         await parser.destroy();
       } catch (pdfErr) {
-        // Continue to Gemini or fallback
+        console.warn(`[analisi] Impossibile leggere il testo del PDF ${fileName}:`, pdfErr);
       }
     }
 
@@ -529,7 +535,8 @@ export async function analyzeInvoice(body: AnalyzeInvoiceRequest): Promise<Analy
         }
 
         const aiCall = ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          // Modello configurabile con GEMINI_MODEL (da verificare che il predefinito esista)
+          model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
           contents: [
             {
               role: 'user',
@@ -657,8 +664,20 @@ export async function analyzeInvoice(body: AnalyzeInvoiceRequest): Promise<Analy
         if (isQuotaOrDemand) {
           geminiCooldownUntil = Date.now() + 60000;
         }
-        // Fall through to localResult without noisy console warnings
+        console.warn(`[analisi] Analisi Gemini non riuscita per ${fileName}:`, err?.message || err);
+        // Fall through to localResult
       }
+    }
+
+    // Nessun contenuto leggibile (immagine senza Gemini, PDF scansionato o file illeggibile):
+    // invece di creare una voce con importo 0 e la data di oggi, si segnala l'errore.
+    if (!extractedText.trim()) {
+      return reply(422, {
+        success: false,
+        error: isPdf
+          ? 'Testo del PDF non leggibile (forse è una scansione): inserisci la scadenza con "Nuova Scadenza"'
+          : 'Contenuto del file non leggibile senza analisi AI: inserisci la scadenza con "Nuova Scadenza"',
+      });
     }
 
     // Step 4: Graceful return of local extracted data

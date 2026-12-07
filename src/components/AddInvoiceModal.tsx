@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Plus, Calendar, Building2, Split, Check } from 'lucide-react';
 import { InvoiceRecord, InvoiceInstallment } from '../types';
+import { isValidItalianDate } from '../utils/dates';
 
 interface AddInvoiceModalProps {
   onAdd: (invoice: InvoiceRecord) => void;
@@ -161,7 +162,10 @@ export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({ onAdd, onClose
                 type="text"
                 required
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
+                onChange={(e) => {
+                  e.target.setCustomValidity(isValidItalianDate(e.target.value) ? '' : 'Inserisci una data valida nel formato GG/MM/AAAA');
+                  setDueDate(e.target.value);
+                }}
                 className="w-full text-xs font-mono px-3 py-2 rounded-lg border border-slate-300 focus:ring-1 focus:ring-indigo-500"
               />
             </div>

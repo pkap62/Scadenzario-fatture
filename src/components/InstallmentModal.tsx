@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Plus, Trash2, Calendar, Split, AlertCircle, Check, CreditCard } from 'lucide-react';
 import { InvoiceRecord, InvoiceInstallment } from '../types';
 import { formatItalianDecimal } from '../utils/csv';
+import { isValidItalianDate } from '../utils/dates';
 
 interface InstallmentModalProps {
   invoice: InvoiceRecord;
@@ -142,6 +143,16 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({
   };
 
   const handleSave = () => {
+    // Blocca il salvataggio se una scadenza non è una data valida GG/MM/AAAA
+    const invalidInput = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[data-installment-date="true"]')
+    ).find((el) => !isValidItalianDate(el.value));
+    if (invalidInput) {
+      invalidInput.setCustomValidity('Inserisci una data valida nel formato GG/MM/AAAA');
+      invalidInput.reportValidity();
+      return;
+    }
+
     // Re-number and normalize
     const finalInst = installments.map((inst, i) => ({
       ...inst,
@@ -149,8 +160,16 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({
       totalInstallments: installments.length,
     }));
 
-    // Earliest due date
-    const primaryDue = finalInst[0]?.dueDate || invoice.dueDate;
+    // Earliest due date (prima veniva presa la prima rata dell'elenco, anche se non era la più vicina)
+    const toTime = (d: string) => {
+      const [dd, mm, yy] = (d || '').split('/').map(Number);
+      return yy ? new Date(yy, (mm || 1) - 1, dd || 1).getTime() : Number.POSITIVE_INFINITY;
+    };
+    const earliest = finalInst.reduce<string | undefined>(
+      (best, inst) => (best === undefined || toTime(inst.dueDate) < toTime(best) ? inst.dueDate : best),
+      undefined
+    );
+    const primaryDue = earliest || invoice.dueDate;
 
     onSave({
       ...invoice,
@@ -234,9 +253,11 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({
                   <input
                     type="text"
                     value={inst.dueDate}
+                    data-installment-date="true"
                     onChange={(e) => {
+                      e.target.setCustomValidity(isValidItalianDate(e.target.value) ? '' : 'Inserisci una data valida nel formato GG/MM/AAAA');
                       const updated = [...installments];
-                      updated[index].dueDate = e.target.value;
+                      updated[index] = { ...updated[index], dueDate: e.target.value };
                       setInstallments(updated);
                     }}
                     placeholder="DD/MM/YYYY"

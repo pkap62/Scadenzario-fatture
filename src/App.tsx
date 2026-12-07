@@ -58,7 +58,47 @@ import { InvoicePlanView } from './components/InvoicePlanView';
 import { InstallmentModal } from './components/InstallmentModal';
 import { AddInvoiceModal } from './components/AddInvoiceModal';
 import { VerificationNotice } from './components/VerificationNotice';
+import { isValidItalianDate } from './utils/dates';
 import { BackupModal } from './components/BackupModal';
+
+/**
+ * Riallinea le rate di un piano al nuovo totale della fattura.
+ * La differenza viene applicata all'ultima rata non ancora pagata (come il "pareggio"
+ * della finestra Rate); se così diventerebbe negativa, le rate non pagate vengono
+ * ridistribuite in proporzione, con i centesimi di arrotondamento sull'ultima.
+ */
+function rebalanceInstallments(installments: InvoiceInstallment[], newTotal: number): InvoiceInstallment[] {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const list = installments.map((inst) => ({ ...inst, amount: Number(inst.amount) || 0 }));
+  const currentSum = list.reduce((s, i) => s + i.amount, 0);
+  const diff = round2(newTotal - currentSum);
+  if (Math.abs(diff) < 0.005) return list;
+
+  const unpaidIdx = list.map((inst, idx) => (inst.isPaid ? -1 : idx)).filter((idx) => idx >= 0);
+  const targets = unpaidIdx.length > 0 ? unpaidIdx : list.map((_, idx) => idx);
+  const lastIdx = targets[targets.length - 1];
+
+  if (list[lastIdx].amount + diff >= 0) {
+    list[lastIdx].amount = round2(list[lastIdx].amount + diff);
+    return list;
+  }
+
+  // Ridistribuzione proporzionale sulle rate non pagate
+  const paidSum = list.filter((_, idx) => !targets.includes(idx)).reduce((s, i) => s + i.amount, 0);
+  const toDistribute = Math.max(0, round2(newTotal - paidSum));
+  const targetsSum = targets.reduce((s, idx) => s + list[idx].amount, 0);
+  let assigned = 0;
+  targets.forEach((idx, k) => {
+    if (k === targets.length - 1) {
+      list[idx].amount = round2(toDistribute - assigned);
+    } else {
+      const share = targetsSum > 0 ? list[idx].amount / targetsSum : 1 / targets.length;
+      list[idx].amount = round2(toDistribute * share);
+      assigned = round2(assigned + list[idx].amount);
+    }
+  });
+  return list;
+}
 
 export default function App() {
   // Non caricare automaticamente i dati demo: inizializza con i dati salvati in locale, oppure vuoto
@@ -205,6 +245,19 @@ export default function App() {
         if (inv.id !== editingInvoice.id) return inv;
 
         const updated = { ...editingInvoice };
+        const previousAmount = Number(inv.amount) || 0;
+        const newAmount = Number(updated.amount) || 0;
+
+        // Piano a più rate: se il totale cambia, le rate vengono riallineate al nuovo importo
+        // (prima restavano invariate e la loro somma non corrispondeva più al totale).
+        if (
+          updated.installments &&
+          updated.installments.length > 1 &&
+          Math.abs(newAmount - previousAmount) >= 0.005
+        ) {
+          updated.installments = rebalanceInstallments(updated.installments, newAmount);
+        }
+
         // If single installment or not a split plan, keep the primary installment in sync
         if (!updated.isInstallmentPlan || !updated.installments || updated.installments.length <= 1) {
           const firstInst = updated.installments?.[0];
@@ -669,9 +722,10 @@ export default function App() {
                       type="text"
                       required
                       value={editingInvoice.dueDate}
-                      onChange={(e) =>
-                        setEditingInvoice({ ...editingInvoice, dueDate: e.target.value })
-                      }
+                      onChange={(e) => {
+                        e.target.setCustomValidity(isValidItalianDate(e.target.value) ? '' : 'Inserisci una data valida nel formato GG/MM/AAAA');
+                        setEditingInvoice({ ...editingInvoice, dueDate: e.target.value });
+                      }}
                       className="w-full text-xs font-mono px-3 py-2 rounded-lg border border-slate-300 focus:ring-1 focus:ring-indigo-500"
                     />
                   </div>

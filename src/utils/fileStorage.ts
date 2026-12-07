@@ -1,4 +1,5 @@
 import { InvoiceRecord } from '../types';
+import { formatLocalItalianDate } from './dates';
 
 export interface BackupFileStructure {
   app: string;
@@ -179,6 +180,9 @@ export async function parseBackupFile(file: File): Promise<{
         const validInvoices: InvoiceRecord[] = rawInvoices.map((item: any, idx: number) => {
           const invId = item.id ? String(item.id) : `restored-${idx + 1}-${Date.now()}`;
           const amount = typeof item.amount === 'number' ? item.amount : Number(item.amount || 0);
+          // Se manca la scadenza si usa la data fattura o, in mancanza, la data odierna
+          // (prima era fissa al 01/01/2026)
+          const fallbackDueDate = item.dueDate || item.invoiceDate || formatLocalItalianDate();
 
           let installments = Array.isArray(item.installments) ? item.installments : [];
           if (installments.length === 0) {
@@ -187,7 +191,7 @@ export async function parseBackupFile(file: File): Promise<{
                 id: `${invId}-inst-1`,
                 installmentNumber: 1,
                 totalInstallments: 1,
-                dueDate: item.dueDate || '01/01/2026',
+                dueDate: fallbackDueDate,
                 amount: amount,
                 paymentMethod: item.paymentMethod || 'Bonifico bancario',
                 iban: item.iban,
@@ -199,7 +203,7 @@ export async function parseBackupFile(file: File): Promise<{
           return {
             id: invId,
             invoiceNumber: item.invoiceNumber || `DOC-${idx + 1}`,
-            dueDate: item.dueDate || '01/01/2026',
+            dueDate: fallbackDueDate,
             amount,
             supplier: item.supplier || 'Fornitore non specificato',
             service: item.service || 'Generale',

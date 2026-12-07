@@ -14,6 +14,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { InvoiceRecord, UploadTask } from '../types';
+import { OWN_ORGANIZATION_NAME } from '../config';
 
 interface UploadSectionProps {
   onInvoicesAdded: (newInvoices: InvoiceRecord[], mode: 'append' | 'replace') => void;
@@ -97,6 +98,19 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
     processQueue(fileArray, newTasks);
   };
 
+  // Segna come interrotti il file in corso e quelli ancora in coda del lotto quando
+  // l'utente ferma l'analisi (prima il file in corso restava bloccato su "in analisi").
+  const markBatchCancelled = (batch: UploadTask[]) => {
+    const ids = new Set(batch.map((t) => t.id));
+    setTasks((prev) =>
+      prev.map((t) =>
+        ids.has(t.id) && (t.status === 'pending' || t.status === 'analyzing')
+          ? { ...t, status: 'cancelled', progress: 100, errorMessage: 'Analisi interrotta' }
+          : t
+      )
+    );
+  };
+
   const processQueue = async (files: File[], newTasks: UploadTask[]) => {
     setIsProcessing(true);
     const results: InvoiceRecord[] = [];
@@ -147,7 +161,10 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
           });
         }
 
-        if (cancelProcessingRef.current) break;
+        if (cancelProcessingRef.current) {
+          markBatchCancelled(newTasks);
+          break;
+        }
 
         const res = await fetch('/api/analyze-invoice', {
           method: 'POST',
@@ -163,13 +180,19 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
         // Small yield to allow UI to breathe
         await new Promise((resolve) => setTimeout(resolve, 60));
 
-        if (cancelProcessingRef.current) break;
-
-        if (!res.ok) {
-          throw new Error(`Errore server (${res.status})`);
+        if (cancelProcessingRef.current) {
+          markBatchCancelled(newTasks);
+          break;
         }
 
-        const json = await res.json();
+        // Legge il messaggio d'errore restituito dall'analisi, se presente
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(json?.error || `Errore server (${res.status})`);
+        }
+        if (!json) {
+          throw new Error('Risposta non valida dal server');
+        }
         if (json.success && (json.data || (json.items && json.items.length > 0))) {
           const rawItems: any[] = Array.isArray(json.items) && json.items.length > 0 ? json.items : [json.data];
           
@@ -215,7 +238,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
               pde: item.pde || '',
               podOrPdr: item.podOrPdr || '',
               amount: finalAmt,
-              recipient: item.recipient || 'Parrocchia Sacro Cuore al Romito',
+              recipient: item.recipient || OWN_ORGANIZATION_NAME,
               consumption: item.consumption || '',
               fileName: file.name,
               isIncoming: Boolean(item.isIncoming),

@@ -27,7 +27,7 @@ Può essere usata in due modi:
     tabelle, bollettini PagoPA/postali);
   - **facoltativo**: se è impostata `GEMINI_API_KEY`, i PDF e le immagini che il parser locale non risolve
     vengono inviati a Google Gemini. Senza chiave si usa solo il parser locale
-    (le immagini, in quel caso, non vengono lette: vedi *Limiti noti*).
+    (le immagini e i PDF senza testo, in quel caso, vengono segnalati come non leggibili: vedi *Limiti noti*).
 - **Scadenzario** con tre viste: elenco cronologico delle rate (filtri: da saldare, saldate, scadute, solo piani a rate),
   vista per documento con piano rate, anteprima CSV.
 - **Indicatori**: totale da pagare, rate scadute, in scadenza entro 7 giorni, percentuale saldata, note di credito.
@@ -66,6 +66,7 @@ Può essere usata in due modi:
     ├── main.tsx / App.tsx     Avvio React e componente principale
     ├── index.css              Tailwind
     ├── types.ts               Tipi InvoiceRecord, InvoiceInstallment, ...
+    ├── config.ts              Nome dell'organizzazione che usa l'app (destinatario predefinito / entrate)
     ├── data/invoices.ts       Dati demo
     ├── server/analyzeInvoice.ts  Logica di analisi dei file (usata da server.ts e dall'app desktop)
     ├── components/            UploadSection, ScheduleMetrics, ScheduleListView, InvoicePlanView,
@@ -74,6 +75,7 @@ Può essere usata in due modi:
         ├── xmlInvoiceParser.ts       Parser FatturaPA (XML, P7M) con fallback a espressioni regolari
         ├── pdfInstallmentDetector.ts Riconoscimento di scadenze e rate nel testo
         ├── csv.ts                    Generazione e download dei CSV
+        ├── dates.ts                  Data locale GG/MM/AAAA e controllo validità delle date
         └── fileStorage.ts            localStorage / file dati desktop, backup e ripristino JSON
 ```
 
@@ -113,13 +115,13 @@ cp .env.example .env
 | `GEMINI_API_KEY` | No | Chiave dell'API Google Gemini. Se presente, `server.ts` usa Gemini per i PDF/immagini che il parser locale non risolve. Senza chiave l'app funziona solo con il parser locale. |
 | `APP_URL` | No | Presente in `.env.example` (generato da AI Studio) ma **non usata dal codice**. |
 | `NODE_ENV` | No | Con `production`, `server.ts` serve la cartella `dist/` invece di avviare Vite in modalità sviluppo. |
+| `GEMINI_MODEL` | No | Nome del modello Gemini da usare. Predefinito: `gemini-3.8-flash`. |
 | `DISABLE_HMR` | No | Se `true` disattiva l'hot reload di Vite (impostazione pensata per AI Studio). |
 
 > Non inserire mai la chiave nel codice o nei file versionati.
 >
-> **Da verificare:** `server.ts` crea il client con `new GoogleGenAI()` senza passare la chiave: funziona solo se la
-> libreria `@google/genai` legge da sola `GEMINI_API_KEY` dall'ambiente. Va verificato anche il nome del modello
-> usato (`gemini-3.8-flash` in `src/server/analyzeInvoice.ts`).
+> **Da verificare:** che il modello predefinito `gemini-3.8-flash` esista ancora; in caso contrario indicarne un altro
+> con `GEMINI_MODEL` (il sito Estrattore-CSV usa `gemini-3.1-flash-lite`).
 
 ## Avvio in sviluppo
 
@@ -137,10 +139,8 @@ tramite Vite in modalità middleware.
 
 ```bash
 npm run build                       # vite build → dist/  +  bundle del server → dist/server.cjs
-NODE_ENV=production npm start       # avvia dist/server.cjs sulla porta 3000
+npm start                           # avvia dist/server.cjs sulla porta 3000 (serve sempre la build in dist/)
 ```
-
-> Attenzione: `npm start` senza `NODE_ENV=production` avvia Vite in modalità sviluppo invece di servire `dist/`.
 
 Controllo dei tipi: `npm run lint` (`tsc --noEmit`).
 
@@ -167,15 +167,18 @@ Il file `fatture.csv` presente nella repository è un esempio del **tracciato co
 
 ## Limiti noti
 
-- Le date sono gestite come testo `GG/MM/AAAA`; date scritte in altri formati nei campi di modifica non vengono validate.
-- Senza `GEMINI_API_KEY` le **immagini** (`.png`, `.jpg`) non vengono lette (non c'è OCR locale): viene creata una voce
-  con importo 0 e scadenza uguale alla data odierna, da correggere a mano. Lo stesso accade per PDF scansionati senza testo.
-- Se nella fattura non c'è una scadenza, viene usata la data della fattura (o la data odierna).
+- Le date sono gestite come testo `GG/MM/AAAA`; nei campi di modifica una data non valida (es. `31/02/2026`)
+  blocca il salvataggio con un avviso.
+- Senza `GEMINI_API_KEY` le **immagini** (`.png`, `.jpg`) e i PDF scansionati senza testo non vengono letti
+  (non c'è OCR locale): il file viene segnato in errore e la scadenza va inserita con "Nuova Scadenza".
+- Se nella fattura non c'è una scadenza, viene usata la data della fattura (o, se manca anche quella, la data odierna).
 - Il riconoscimento da PDF si basa su espressioni regolari: importi e scadenze vanno **sempre controllati**
   (l'app mostra un avviso in tal senso).
-- Il destinatario predefinito, quando manca nell'XML, è fisso nel codice ("Parrocchia Sacro Cuore al Romito"), e le fatture
-  il cui fornitore contiene "parrocchia" o "sacro cuore" sono considerate **entrate**.
-- Modificando l'importo di una fattura già divisa in più rate, le rate non vengono ricalcolate automaticamente.
+- Il nome dell'organizzazione che usa l'app è impostato in `src/config.ts` (`OWN_ORGANIZATION_NAME`,
+  ora "Parrocchia Sacro Cuore al Romito"): è il destinatario predefinito quando manca nell'XML, e le fatture in cui
+  compare come **fornitore** (cioè emesse dall'organizzazione) sono registrate come **entrate**.
+- Modificando l'importo di una fattura divisa in più rate, la differenza viene applicata all'ultima rata non pagata
+  (o, se diventerebbe negativa, ridistribuita in proporzione sulle rate non pagate).
 - Il sito pubblicato su https://leggifatture.netlify.app/ **non** è generato da questa repository ma dal progetto
   `pkap62/Estrattore-CSV` (vedi la verifica nel resoconto del branch `readme-e-app-locale`).
 
