@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Plus, Calendar, Building2, Split, Check } from 'lucide-react';
+import { X, Plus, Split, Check } from 'lucide-react';
 import { InvoiceRecord, InvoiceInstallment } from '../types';
 import { isValidItalianDate } from '../utils/dates';
 
@@ -11,7 +11,7 @@ interface AddInvoiceModalProps {
 export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({ onAdd, onClose }) => {
   const [supplier, setSupplier] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [invoiceDate, setInvoiceDate] = useState(() => {
+  const [invoiceDate] = useState(() => {
     const now = new Date();
     return `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
   });
@@ -22,10 +22,10 @@ export const AddInvoiceModal: React.FC<AddInvoiceModalProps> = ({ onAdd, onClose
   });
   const [service, setService] = useState('Energia Elettrica');
   const [amount, setAmount] = useState<number>(0);
-  const [isIncoming, setIsIncoming] = useState(false);
+  const [isIncoming] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('Bonifico bancario');
   const [iban, setIban] = useState('');
-  const [period, setPeriod] = useState('');
+  const [period] = useState('');
   const [splitCount, setSplitCount] = useState<number>(1);
 
   const handleSubmit = (e: React.FormEvent) => {

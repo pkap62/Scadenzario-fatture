@@ -1,17 +1,8 @@
 import { InvoiceRecord } from '../types';
 
-export type DescriptionFormat = 'standard' | 'detailed' | 'compact';
-
-export function formatInvoiceDescription(inv: InvoiceRecord, format: DescriptionFormat = 'standard'): string {
-  switch (format) {
-    case 'detailed':
-      return `Fattura ${inv.supplier || 'Fornitore'} n. ${inv.invoiceNumber} del ${inv.invoiceDate || inv.dueDate} - ${inv.service || 'Servizio'}${inv.period ? ' (Periodo: ' + inv.period + ')' : ''}${inv.podOrPdr ? ' - POD/PDR: ' + inv.podOrPdr : ''}${inv.pde ? ' - PDE: ' + inv.pde : ''}`;
-    case 'compact':
-      return `${inv.supplier || 'Fornitore'} - ${inv.service || 'Spesa'} - Fatt. ${inv.invoiceNumber}`;
-    case 'standard':
-    default:
-      return `Fattura ${inv.supplier || 'Fornitore'} nr. ${inv.invoiceNumber} del ${inv.invoiceDate || inv.dueDate} - ${inv.service || 'Fornitura'}${inv.period ? ' (Periodo ' + inv.period + ')' : ''}`;
-  }
+/** Descrizione della fattura usata nel tracciato contabile (DATA;DESCRIZIONE;USCITE;ENTRATE). */
+export function formatInvoiceDescription(inv: InvoiceRecord): string {
+  return `Fattura ${inv.supplier || 'Fornitore'} nr. ${inv.invoiceNumber} del ${inv.invoiceDate || inv.dueDate} - ${inv.service || 'Fornitura'}${inv.period ? ' (Periodo ' + inv.period + ')' : ''}`;
 }
 
 export function formatItalianDecimal(value: number): string {
@@ -107,10 +98,7 @@ export function generateScheduleCsvString(invoices: InvoiceRecord[]): string {
   return [header, ...rows].join('\r\n');
 }
 
-export function generateAccountingScheduleCsvString(
-  invoices: InvoiceRecord[],
-  descriptionFormat: DescriptionFormat = 'standard'
-): string {
+export function generateAccountingScheduleCsvString(invoices: InvoiceRecord[]): string {
   const header = `"DATA";"DESCRIZIONE";"USCITE";"ENTRATE"`;
 
   interface FlatAccountingRow {
@@ -139,7 +127,7 @@ export function generateAccountingScheduleCsvString(
         ];
 
     installments.forEach((inst) => {
-      const baseDesc = formatInvoiceDescription(inv, descriptionFormat);
+      const baseDesc = formatInvoiceDescription(inv);
       const installmentSuffix = inst.totalInstallments > 1
         ? ` [Rata ${inst.installmentNumber}/${inst.totalInstallments}]`
         : '';
@@ -162,23 +150,6 @@ export function generateAccountingScheduleCsvString(
     const descField = `"${item.description.replace(/"/g, '""')}"`;
     const usciteField = item.isIncoming ? `""` : `"${formatItalianDecimal(item.amount)}"`;
     const entrateField = item.isIncoming ? `"${formatItalianDecimal(item.amount)}"` : `""`;
-    return `${dataField};${descField};${usciteField};${entrateField}`;
-  });
-
-  return [header, ...rows].join('\r\n');
-}
-
-export function generateCsvString(
-  invoices: InvoiceRecord[],
-  descriptionFormat: DescriptionFormat = 'standard'
-): string {
-  const header = `"DATA";"DESCRIZIONE";"USCITE";"ENTRATE"`;
-
-  const rows = invoices.map((inv) => {
-    const dataField = `"${inv.dueDate}"`;
-    const descField = `"${formatInvoiceDescription(inv, descriptionFormat).replace(/"/g, '""')}"`;
-    const usciteField = inv.isIncoming ? `""` : `"${formatItalianDecimal(inv.amount)}"`;
-    const entrateField = inv.isIncoming ? `"${formatItalianDecimal(inv.amount)}"` : `""`;
     return `${dataField};${descField};${usciteField};${entrateField}`;
   });
 

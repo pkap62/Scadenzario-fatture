@@ -8,15 +8,8 @@ import {
   Download,
   Copy,
   Check,
-  FileSpreadsheet,
-  Zap,
-  Flame,
   Search,
-  ArrowUpDown,
-  Filter,
-  Eye,
   Info,
-  Receipt,
   CheckCircle2,
   Trash2,
   RotateCcw,
@@ -24,26 +17,18 @@ import {
   Edit2,
   X,
   Save,
-  PlusCircle,
   Calendar,
   Layers,
-  Split,
   Plus,
-  Clock,
-  ExternalLink,
   HardDrive,
   FolderOpen,
 } from 'lucide-react';
 import { INITIAL_INVOICES } from './data/invoices';
 import { InvoiceRecord, InvoiceInstallment } from './types';
 import {
-  DescriptionFormat,
-  generateCsvString,
   generateScheduleCsvString,
   generateAccountingScheduleCsvString,
   downloadCsvFile,
-  formatItalianDecimal,
-  formatInvoiceDescription,
 } from './utils/csv';
 import {
   exportInvoicesToFile,
@@ -110,7 +95,6 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'paid' | 'overdue' | 'multi_installment'>('all');
-  const [descFormat, setDescFormat] = useState<DescriptionFormat>('standard');
   const [csvExportType, setCsvExportType] = useState<'schedule' | 'accounting'>('schedule');
   const [copiedCsv, setCopiedCsv] = useState(false);
 
@@ -305,8 +289,8 @@ export default function App() {
     if (csvExportType === 'schedule') {
       return generateScheduleCsvString(invoices);
     }
-    return generateAccountingScheduleCsvString(invoices, descFormat);
-  }, [invoices, csvExportType, descFormat]);
+    return generateAccountingScheduleCsvString(invoices);
+  }, [invoices, csvExportType]);
 
   const handleDownloadScheduleCsv = () => {
     if (invoices.length === 0) return;
@@ -316,7 +300,7 @@ export default function App() {
 
   const handleDownloadAccountingCsv = () => {
     if (invoices.length === 0) return;
-    const content = generateAccountingScheduleCsvString(invoices, descFormat);
+    const content = generateAccountingScheduleCsvString(invoices);
     downloadCsvFile(content, 'tracciato_contabile_scadenze.csv');
   };
 

@@ -1,6 +1,5 @@
 import React, { useState, useRef } from 'react';
 import {
-  Save,
   Download,
   Upload,
   FileJson,
@@ -9,11 +8,6 @@ import {
   X,
   Layers,
   HardDrive,
-  Calendar,
-  CreditCard,
-  Building2,
-  HelpCircle,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { InvoiceRecord } from '../types';
 import {
@@ -42,7 +36,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   // Restore state
   const [isDragging, setIsDragging] = useState(false);
-  const [isReadingFile, setIsReadingFile] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [previewBackup, setPreviewBackup] = useState<{
     file: File;
@@ -64,7 +57,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   const handleSelectFile = async (file: File) => {
     setErrorMsg(null);
-    setIsReadingFile(true);
     try {
       const result = await parseBackupFile(file);
       if (result.success && result.backup) {
@@ -77,8 +69,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Errore imprevisto durante la lettura del file.');
-    } finally {
-      setIsReadingFile(false);
     }
   };
 

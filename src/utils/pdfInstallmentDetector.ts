@@ -641,7 +641,6 @@ export function detectInstallmentsFromText(
 
   // Separate non-unica installments from unica soluzione
   const nonUnica = rawList.filter((r) => !r.isUnicaSoluzione);
-  const unicaList = rawList.filter((r) => r.isUnicaSoluzione);
 
   let candidateList = nonUnica.length >= 2 ? nonUnica : rawList;
 

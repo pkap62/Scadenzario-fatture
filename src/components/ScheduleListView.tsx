@@ -4,19 +4,16 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
-  CreditCard,
-  Building2,
   Split,
   Edit2,
   Trash2,
-  FileText,
   Copy,
   Check,
   RotateCcw,
   FolderOpen,
   Plus,
 } from 'lucide-react';
-import { InvoiceRecord, InvoiceInstallment, ScheduleItem } from '../types';
+import { InvoiceRecord, ScheduleItem } from '../types';
 import { formatItalianDecimal } from '../utils/csv';
 
 interface ScheduleListViewProps {

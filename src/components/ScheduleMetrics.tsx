@@ -17,7 +17,6 @@ export const ScheduleMetrics: React.FC<ScheduleMetricsProps> = ({ invoices }) =>
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const sevenDaysFromNow = todayStart + 7 * 24 * 60 * 60 * 1000;
-  const thirtyDaysFromNow = todayStart + 30 * 24 * 60 * 60 * 1000;
 
   // Aggregate all installments
   let totalInstallmentsCount = 0;

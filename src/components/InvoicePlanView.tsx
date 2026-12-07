@@ -9,11 +9,9 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
-  AlertTriangle,
-  CreditCard,
   Plus,
 } from 'lucide-react';
-import { InvoiceRecord, InvoiceInstallment } from '../types';
+import { InvoiceRecord } from '../types';
 import { formatItalianDecimal } from '../utils/csv';
 
 interface InvoicePlanViewProps {

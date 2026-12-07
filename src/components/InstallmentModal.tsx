@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, Calendar, Split, AlertCircle, Check, CreditCard } from 'lucide-react';
+import { X, Plus, Trash2, Calendar, Split, AlertCircle, Check } from 'lucide-react';
 import { InvoiceRecord, InvoiceInstallment } from '../types';
 import { formatItalianDecimal } from '../utils/csv';
 import { isValidItalianDate } from '../utils/dates';
@@ -33,8 +33,7 @@ export const InstallmentModal: React.FC<InstallmentModalProps> = ({
     ];
   });
 
-  const [splitCount, setSplitCount] = useState<number>(3);
-  const [customMethod, setCustomMethod] = useState(invoice.paymentMethod || 'Bonifico bancario');
+  const [customMethod] = useState(invoice.paymentMethod || 'Bonifico bancario');
 
   // Sum of installments
   const sumAmounts = installments.reduce((sum, inst) => sum + (Number(inst.amount) || 0), 0);

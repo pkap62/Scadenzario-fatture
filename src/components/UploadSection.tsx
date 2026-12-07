@@ -9,9 +9,7 @@ import {
   X,
   RotateCcw,
   StopCircle,
-  Trash2,
   Ban,
-  Layers,
 } from 'lucide-react';
 import { InvoiceRecord, UploadTask } from '../types';
 import { OWN_ORGANIZATION_NAME } from '../config';

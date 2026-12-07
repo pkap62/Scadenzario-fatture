@@ -48,13 +48,6 @@ export interface UploadTask {
   result?: InvoiceRecord;
 }
 
-export interface CsvRow {
-  data: string;
-  descrizione: string;
-  uscite: string;
-  entrate: string;
-}
-
 // Flat item for chronological scadenzario list
 export interface ScheduleItem {
   id: string;

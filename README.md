@@ -113,7 +113,6 @@ cp .env.example .env
 | Variabile | Obbligatoria | A cosa serve |
 |-----------|--------------|--------------|
 | `GEMINI_API_KEY` | No | Chiave dell'API Google Gemini. Se presente, `server.ts` usa Gemini per i PDF/immagini che il parser locale non risolve. Senza chiave l'app funziona solo con il parser locale. |
-| `APP_URL` | No | Presente in `.env.example` (generato da AI Studio) ma **non usata dal codice**. |
 | `NODE_ENV` | No | Con `production`, `server.ts` serve la cartella `dist/` invece di avviare Vite in modalità sviluppo. |
 | `GEMINI_MODEL` | No | Nome del modello Gemini da usare. Predefinito: `gemini-3.8-flash`. |
 | `DISABLE_HMR` | No | Se `true` disattiva l'hot reload di Vite (impostazione pensata per AI Studio). |

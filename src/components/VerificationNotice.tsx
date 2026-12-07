@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Edit2, Split, Info, CheckCircle2, ChevronRight, X } from 'lucide-react';
+import { AlertTriangle, Edit2, Split, X } from 'lucide-react';
 
 interface VerificationNoticeProps {
   onDismiss?: () => void;
