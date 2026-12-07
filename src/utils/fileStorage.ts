@@ -16,6 +16,22 @@ export interface BackupFileStructure {
 }
 
 const LOCAL_STORAGE_KEY = 'scadenzario_invoices_data_v2';
+
+/**
+ * Ponte esposto dal preload dell'app desktop (electron/preload.ts).
+ * Nel browser non esiste e si usa il LocalStorage come prima.
+ */
+interface DesktopStorageBridge {
+  loadInvoices: () => string | null;
+  saveInvoices: (json: string) => void;
+  clearInvoices: () => void;
+}
+
+function getDesktopStorage(): DesktopStorageBridge | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as any).scadenzarioDesktop as DesktopStorageBridge | undefined;
+  return bridge && typeof bridge.loadInvoices === 'function' ? bridge : null;
+}
 const LEGACY_STORAGE_KEY = 'scadenziario_invoices_data_v2';
 
 /**
@@ -235,6 +251,16 @@ export async function parseBackupFile(file: File): Promise<{
  * Salva la lista corrente di fatture nel LocalStorage del browser (salvataggio automatico)
  */
 export function saveToLocalStorage(invoices: InvoiceRecord[]): void {
+  // App desktop (Electron): salva su file nella cartella dati dell'utente
+  const desktop = getDesktopStorage();
+  if (desktop) {
+    try {
+      desktop.saveInvoices(JSON.stringify(invoices));
+    } catch (err) {
+      console.warn('Impossibile salvare il file dati locale:', err);
+    }
+    return;
+  }
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(invoices));
   } catch (err) {
@@ -246,6 +272,20 @@ export function saveToLocalStorage(invoices: InvoiceRecord[]): void {
  * Carica la lista salvata nel LocalStorage del browser
  */
 export function loadFromLocalStorage(): InvoiceRecord[] | null {
+  // App desktop (Electron): legge dal file nella cartella dati dell'utente
+  const desktop = getDesktopStorage();
+  if (desktop) {
+    try {
+      const fromFile = desktop.loadInvoices();
+      if (fromFile) {
+        const parsedFile = JSON.parse(fromFile);
+        if (Array.isArray(parsedFile)) return parsedFile;
+      }
+    } catch (err) {
+      console.warn('Errore lettura file dati locale:', err);
+    }
+    return null;
+  }
   try {
     let saved = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!saved) {
@@ -266,6 +306,14 @@ export function loadFromLocalStorage(): InvoiceRecord[] | null {
  * Rimuove i dati dal LocalStorage
  */
 export function clearLocalStorage(): void {
+  const desktop = getDesktopStorage();
+  if (desktop) {
+    try {
+      desktop.clearInvoices();
+    } catch (err) {
+      console.warn('Errore pulizia file dati locale:', err);
+    }
+  }
   try {
     localStorage.removeItem(LOCAL_STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
